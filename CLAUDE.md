@@ -385,7 +385,7 @@ Catatan internal: beberapa atribut/data-test masih memakai nama lama seperti `da
 
 - Route: `#/playground/godot`; tab aktif memakai class `.playground-tab.is-active`.
 - Runtime **tidak boleh dimuat otomatis**; user harus menekan Jalankan atau Muat (wasm ±38 MB).
-- `<meta name="godot-runtime-origin">` di `index.html` menentukan origin runtime. App memuat `host.html` dari origin tersebut, bukan `build/index.html` langsung.
+- `<meta name="godot-runtime-origin">` di `index.html` menentukan origin runtime: `content` untuk dev lokal, `data-production` + `data-production-host` untuk production. App memilih berdasarkan hostname dan menolak origin runtime yang sama dengan app. App memuat `host.html` dari origin tersebut, bukan `build/index.html` langsung.
 - Iframe app harus `sandbox="allow-scripts allow-same-origin"`, `referrerpolicy="origin"`, `allow="autoplay"`; butuh HTTP server, MIME `.wasm`, dan CSP yang mengizinkan origin runtime.
 - `app.js` memakai `activeGodotCleanup`. `setPage()` wajib memanggilnya dan mengosongkannya sebelum mengganti halaman.
 - Cleanup wajib menghapus listener `message`, timer, dan iframe; jangan biarkan engine tetap hidup setelah navigasi.
@@ -589,7 +589,7 @@ Runtime Godot 4.7.2 WebAssembly sudah diimplementasikan di `godot-runner/` dan h
   - setelah `ready`, mengirim `postMessage({type:'lgo-run', code}, GODOT_RUNTIME_ORIGIN)`; **jangan** memanggil callback engine langsung;
   - menampilkan status/console, rerun tanpa boot ulang, Fullscreen, Stop;
   - memakai `activeGodotCleanup` yang dipanggil `setPage()`.
-- Origin runtime ditentukan `<meta name="godot-runtime-origin">` di `index.html`.
+- Origin runtime ditentukan `<meta name="godot-runtime-origin">`: `content` (dev), `data-production`/`data-production-host` (production). Jangan arahkan production ke origin app.
 - Script user harus `extends Node2D` dan dijalankan di scene 640×360.
 
 ### Build/export

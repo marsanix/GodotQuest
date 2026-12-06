@@ -117,11 +117,18 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 Jangan menambahkan `X-Frame-Options` di runtime origin; gunakan `frame-ancestors` agar app dapat memuat wrapper.
 
-`frame-ancestors` runtime harus memuat app origin. `frame-src` app harus memuat runtime origin. Perbarui juga:
+`frame-ancestors` runtime harus memuat app origin. `frame-src` app harus memuat runtime origin. Perbarui juga meta runtime. `content` dipakai untuk dev lokal; `data-production` dipakai saat hostname app cocok dengan `data-production-host`:
 
 ```html
-<meta name="godot-runtime-origin" content="https://runtime.example.com">
+<meta
+  name="godot-runtime-origin"
+  content="http://127.0.0.1:4174"
+  data-production="https://runtime.example.com"
+  data-production-host="lms.example.com"
+>
 ```
+
+App menolak origin runtime yang sama dengan origin app, termasuk jika meta salah dikonfigurasi.
 
 ---
 
@@ -191,12 +198,75 @@ App hanya membutuhkan `index.html` dan `assets/`.
 
 ---
 
-## 6. Checklist Deployment
+## 6. GitHub Pages + Cloudflare
+
+GitHub Pages tidak mendukung custom security headers. Jika app tetap di GitHub Pages, header harus ditambahkan di edge Cloudflare dan hostname harus **proxied** (orange cloud); Transform Rules tidak berjalan pada DNS-only.
+
+### Runtime di subdomain
+
+Project ini memakai:
+
+| Peran | Origin |
+| --- | --- |
+| App | `https://godotquest.marsanix.web.id` |
+| Runtime | `https://godotquest-runtime.marsanix.web.id` |
+
+1. Deploy `godot-runner/host.html` + `godot-runner/build/` ke repo GitHub Pages terpisah dengan path yang sama, plus `.nojekyll`.
+2. CNAME `runtime` → `marsanix.github.io` (DNS only saat penerbitan sertifikat GitHub), lalu aktifkan Enforce HTTPS.
+3. Setelah sertifikat aktif, aktifkan proxy Cloudflare.
+4. Pastikan wasm disajikan `application/wasm` (GitHub Pages sudah melakukannya) dan `host.html` dapat diakses.
+
+### Response header di Cloudflare
+
+Buat **Rules → Transform Rules → Modify Response Header** untuk tiap hostname.
+
+App (`godotquest.marsanix.web.id`):
+
+```http
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://fonts.googleapis.com https://fonts.gstatic.com; frame-src 'self' https://godotquest-runtime.marsanix.web.id
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Cross-Origin-Resource-Policy: same-origin
+Cross-Origin-Opener-Policy: same-origin
+```
+
+Runtime (`godotquest-runtime.marsanix.web.id`):
+
+```http
+Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self' https://godotquest.marsanix.web.id; form-action 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; media-src 'self' blob:
+X-Content-Type-Options: nosniff
+X-XSS-Protection: 0
+Referrer-Policy: no-referrer
+Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+Cross-Origin-Resource-Policy: cross-origin
+```
+
+Jangan menambahkan `X-Frame-Options` di runtime. Aktifkan **SSL/TLS → Edge Certificates → HSTS** dan **Always Use HTTPS**. Matikan Rocket Loader atau tambahkan origin script Cloudflare ke CSP, karena `script-src 'self'` akan memblokir script yang disuntikkan Cloudflare.
+
+Cloudflare WAF dapat dipakai untuk menutup `/godot-runner/*` di app origin dan path app di runtime origin, sehingga allowlist tetap terjaga meskipun GitHub Pages menyajikan seluruh isi repo. Contoh ekspresi untuk app origin:
+
+```text
+(http.host eq "godotquest.marsanix.web.id" and (
+  starts_with(http.request.uri.path, "/godot-runner/") or
+  starts_with(http.request.uri.path, "/tools/") or
+  starts_with(http.request.uri.path, "/.github/") or
+  http.request.uri.path in {"/README.md" "/CLAUDE.md" "/SECURITY.md" "/package.json"}
+)) → Block
+```
+
+Sesuaikan dengan file yang benar-benar dipublikasikan; jangan memblokir `index.html` atau `/assets/`.
+
+---
+
+## 7. Checklist Deployment
 
 - [ ] HTTPS aktif dan HTTP dialihkan ke HTTPS.
 - [ ] HSTS dikirim pada HTTPS.
 - [ ] App dan runtime memakai origin berbeda.
-- [ ] `<meta name="godot-runtime-origin">` menunjuk runtime production.
+- [ ] `<meta name="godot-runtime-origin">` punya `data-production` HTTPS dan `data-production-host` yang cocok dengan hostname app.
 - [ ] CSP app `frame-src` memuat runtime origin.
 - [ ] CSP runtime `frame-ancestors` memuat app origin.
 - [ ] Runtime hanya menyajikan `host.html` dan `build/`; app hanya `index.html` + `assets/`.
@@ -212,7 +282,7 @@ App hanya membutuhkan `index.html` dan `assets/`.
 
 ---
 
-## 7. Risiko Residual
+## 8. Risiko Residual
 
 1. **Kode Godot arbitrer tetap berjalan di perangkat pengguna.** Origin terpisah melindungi data app, tetapi tidak membatasi CPU, memori, atau freeze akibat infinite loop. Belum ada loop guard/heartbeat.
 2. **Progres dan sertifikat bersifat client-side.** Pengguna dapat mengubah localStorage; jangan jadikan sertifikat sebagai kredensial resmi.
@@ -227,6 +297,6 @@ App hanya membutuhkan `index.html` dan `assets/`.
 
 ---
 
-## 8. Melaporkan Masalah
+## 9. Melaporkan Masalah
 
 Laporkan potensi masalah keamanan melalui kanal maintainer project. Sertakan langkah reproduksi, dampak, dan versi/browser. Jangan mempublikasikan detail eksploitasi sebelum ada kesempatan perbaikan.

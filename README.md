@@ -44,7 +44,7 @@ Aplikasi utama tidak membutuhkan build, tetapi Godot Web Playground membutuhkan 
 
 - **App origin**: `index.html` + `assets/`.
 - **Runtime origin** (subdomain/host terpisah): `godot-runner/host.html` + `godot-runner/build/`.
-- Ubah `<meta name="godot-runtime-origin">` di `index.html` ke origin runtime production.
+- Konfigurasi runtime ada di `<meta name="godot-runtime-origin">` pada `index.html`: `content` untuk dev lokal, `data-production` + `data-production-host` untuk production. App memilih otomatis berdasarkan hostname dan menolak origin yang sama dengan app.
 - App CSP `frame-src` harus memuat origin runtime.
 - Runtime CSP `frame-ancestors` harus memuat origin app.
 - Kirim `.wasm` sebagai `application/wasm` dan `.pck` sebagai `application/octet-stream`.
@@ -53,7 +53,22 @@ Aplikasi utama tidak membutuhkan build, tetapi Godot Web Playground membutuhkan 
 
 Contoh Nginx, daftar header, checklist, dan pemetaan OWASP ada di **[SECURITY.md](SECURITY.md)**. `tools/serve.cjs` adalah referensi development untuk dua origin, allowlist, MIME, dan header—bukan server production.
 
-Hosting yang mendukung custom headers: Nginx/Apache/Caddy, Cloudflare Pages, Netlify/Vercel dengan konfigurasi headers. GitHub Pages tidak mendukung custom security headers; gunakan host/CDN lain untuk deployment yang hardened.
+Hosting yang mendukung custom headers: Nginx/Apache/Caddy, Cloudflare Pages, Netlify/Vercel dengan konfigurasi headers. GitHub Pages tidak mendukung custom security headers; gunakan Cloudflare di depannya jika tetap memakai GitHub Pages.
+
+### Deploy runtime ke subdomain GitHub Pages
+
+Project ini memakai app di `https://godotquest.marsanix.web.id` dan runtime di `https://godotquest-runtime.marsanix.web.id`. Langkahnya:
+
+1. Buat repo publik baru, misalnya `GodotQuest-runtime`.
+2. Salin `godot-runner/host.html` dan folder `godot-runner/build/` ke repo itu dengan path yang sama (`godot-runner/...`). Tambahkan file kosong `.nojekyll` di root.
+3. Aktifkan **Settings → Pages → Deploy from a branch → main / (root)**.
+4. Set custom domain `godotquest-runtime.marsanix.web.id`. Di Cloudflare, buat CNAME `godotquest-runtime` → `marsanix.github.io` dengan proxy **DNS only** sampai sertifikat HTTPS GitHub aktif, lalu aktifkan **Enforce HTTPS**.
+5. Setelah sertifikat aktif, aktifkan proxy Cloudflare (orange cloud) agar Transform Rules bisa menambahkan CSP dan header lain.
+6. Verifikasi `https://godotquest-runtime.marsanix.web.id/godot-runner/host.html` dan `.../build/index.wasm` merespons 200; wasm harus `application/wasm`.
+7. Jika domain app/runtime berubah, ubah `data-production` dan `data-production-host` di `index.html`.
+8. Tambahkan header app dan runtime lewat Cloudflare Transform Rules. Tanpa proxy Cloudflare, GitHub Pages tidak mengirim CSP sama sekali. Detail nilai header ada di [SECURITY.md](SECURITY.md).
+
+Setelah runtime dipindah ke subdomain, app origin tidak perlu menyajikan `godot-runner/`. Pada GitHub Pages seluruh repo ikut ter-publish, jadi blokir `/godot-runner/*` di host app lewat Cloudflare WAF/Transform Rule bila ingin allowlist ketat.
 
 Runtime dimuat hanya saat pengguna membuka tab Godot Web dan menekan Jalankan/Muat, sehingga tidak memperlambat halaman lain. Untuk produksi, aktifkan kompresi Brotli/Gzip dan cache jangka panjang untuk aset runtime.
 
@@ -190,7 +205,7 @@ Runtime **tidak** dijalankan same-origin dengan aplikasi:
 
 Konfigurasi wajib:
 
-- `<meta name="godot-runtime-origin" content="...">` di `index.html`,
+- `<meta name="godot-runtime-origin">` di `index.html` dengan `content` (dev) serta `data-production`/`data-production-host` (production),
 - app CSP `frame-src` memuat origin runtime,
 - runtime CSP `frame-ancestors` memuat origin app,
 - header production sesuai [SECURITY.md](SECURITY.md).
@@ -253,6 +268,24 @@ npm run test:security       # header, CSP, MIME, allowlist, isolasi origin
 `test:security` memeriksa security headers/CSP, MIME wasm/pck, penolakan traversal/dotfile, pemisahan app/runtime, dan penolakan method selain GET/HEAD. Panduan lengkap: [SECURITY.md](SECURITY.md).
 
 Jika Chrome tidak berada di lokasi standar, set variabel lingkungan `CHROME` ke path executable-nya. Tes memakai profil Chrome sementara, sehingga tidak mengganggu data browser utama.
+
+### Menguji deployment production
+
+Tes yang sama bisa diarahkan ke domain production dengan variabel `BASE`:
+
+```bash
+BASE=https://godotquest.marsanix.web.id node tools/ui-check.cjs
+BASE=https://godotquest.marsanix.web.id node tools/godot-check.cjs
+APP_BASE=https://godotquest.marsanix.web.id RUNTIME_BASE=https://godotquest-runtime.marsanix.web.id node tools/security-check.cjs
+```
+
+PowerShell:
+
+```powershell
+$env:BASE = "https://godotquest.marsanix.web.id"; node tools/godot-check.cjs
+```
+
+Tes production hanya valid setelah app di-deploy dengan `data-production`, runtime subdomain aktif, dan header/CSP Cloudflare diterapkan. Tanpa Transform Rules/WAF, `test:security` production akan gagal pada header dan path yang diekspos GitHub Pages.
 
 ## Kredit & Lisensi
 

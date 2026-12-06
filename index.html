@@ -4,8 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#060a12">
-  <!-- Origin runtime Godot yang terisolasi. Ganti di production (HTTPS/subdomain). -->
-  <meta name="godot-runtime-origin" content="http://127.0.0.1:4174">
+  <!--
+    Origin runtime Godot yang terisolasi.
+    content            : origin dev lokal (npm run dev).
+    data-production    : origin runtime production (HTTPS, subdomain terpisah).
+    data-production-host: hostname app production yang memakai origin runtime di atas.
+  -->
+  <meta
+    name="godot-runtime-origin"
+    content="http://127.0.0.1:4174"
+    data-production="https://godotquest-runtime.marsanix.web.id"
+    data-production-host="godotquest.marsanix.web.id"
+  >
   <title>GodotQuest — Belajar Godot Online dari Nol</title>
   <meta
     name="description"

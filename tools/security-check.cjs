@@ -17,6 +17,11 @@ async function get(url, options = {}) {
   return fetch(url, { redirect: 'manual', ...options });
 }
 
+// Server lokal menolak dengan 404; Cloudflare WAF mengembalikan 403.
+function denied(response) {
+  return response.status === 403 || response.status === 404;
+}
+
 async function main() {
   console.log('App origin');
   const app = await get(`${APP}/`);
@@ -34,7 +39,25 @@ async function main() {
 
   const appHtml = await app.text();
   assert(/name="godot-runtime-origin"/.test(appHtml), 'meta origin runtime ada');
-  assert(appHtml.includes(RUNTIME.replace(/^https?:/, '')), 'meta runtime menunjuk origin terisolasi');
+  assert(appHtml.includes(RUNTIME.replace(/^https?:/, '')), 'meta runtime dev menunjuk origin terisolasi');
+
+  const productionMatch = appHtml.match(/data-production="([^"]+)"/);
+  assert(Boolean(productionMatch), 'meta origin runtime production ada');
+  if (productionMatch) {
+    let productionOrigin = '';
+    try {
+      productionOrigin = new URL(productionMatch[1]).origin;
+    } catch (error) {
+      /* URL tidak valid */
+    }
+    assert(/^https:\/\//.test(productionMatch[1]), 'origin runtime production memakai HTTPS');
+    assert(Boolean(productionOrigin) && productionOrigin !== APP, 'origin runtime production terpisah dari app');
+    assert(
+      !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(productionMatch[1]),
+      'origin runtime production bukan loopback'
+    );
+  }
+  assert(/data-production-host="[^"]+"/.test(appHtml), 'host app production terkonfigurasi');
 
   const appHead = await get(`${APP}/`, { method: 'HEAD' });
   assert(appHead.status === 200, 'HEAD app root didukung');
@@ -64,14 +87,14 @@ async function main() {
   assert(/application\/octet-stream/.test(pck.headers.get('content-type') || ''), 'pck MIME octet-stream');
 
   console.log('Path traversal & origin separation');
-  assert((await get(`${APP}/.git/HEAD`)).status === 404, '.git ditolak di app origin');
-  assert((await get(`${APP}/README.md`)).status === 404, 'source README tidak diekspos');
-  assert((await get(`${APP}/godot-runner/build/index.html`)).status === 404, 'runtime tidak diekspos di app origin');
-  assert((await get(`${APP}/assets/%2e%2e/README.md`)).status === 404, 'encoded traversal ditolak');
-  assert((await get(`${APP}/assets/../README.md`)).status === 404, 'traversal ditolak');
-  assert((await get(`${RUNTIME}/index.html`)).status === 404, 'app tidak diekspos di runtime origin');
-  assert((await get(`${RUNTIME}/assets/js/app.js`)).status === 404, 'assets app tidak diekspos di runtime origin');
-  assert((await get(`${RUNTIME}/.git/HEAD`)).status === 404, '.git ditolak di runtime origin');
+  assert(denied(await get(`${APP}/.git/HEAD`)), '.git ditolak di app origin');
+  assert(denied(await get(`${APP}/README.md`)), 'source README tidak diekspos');
+  assert(denied(await get(`${APP}/godot-runner/build/index.html`)), 'runtime tidak diekspos di app origin');
+  assert(denied(await get(`${APP}/assets/%2e%2e/README.md`)), 'encoded traversal ditolak');
+  assert(denied(await get(`${APP}/assets/../README.md`)), 'traversal ditolak');
+  assert(denied(await get(`${RUNTIME}/index.html`)), 'app tidak diekspos di runtime origin');
+  assert(denied(await get(`${RUNTIME}/assets/js/app.js`)), 'assets app tidak diekspos di runtime origin');
+  assert(denied(await get(`${RUNTIME}/.git/HEAD`)), '.git ditolak di runtime origin');
 
   if (failures > 0) {
     console.error(`\n${failures} pemeriksaan keamanan gagal.`);

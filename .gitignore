@@ -5,3 +5,6 @@ shots/
 
 # Cache editor Godot, bukan source (build/ tetap di-commit untuk deployment).
 godot-runner/.godot/
+
+# Repo runtime terpisah; jangan ikut ter-commit ke repo aplikasi.
+GodotQuest-runtime/

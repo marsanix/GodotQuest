@@ -6,8 +6,15 @@
   const GODOT_PLAYGROUND_KEY = 'godotquest_godot_playground_v1';
   const GODOT_RUNTIME_ORIGIN = (() => {
     const meta = document.querySelector('meta[name="godot-runtime-origin"]');
+    if (!meta) return '';
+    const productionHost = (meta.dataset.productionHost || '').toLowerCase();
+    const useProduction =
+      Boolean(productionHost) && window.location.hostname.toLowerCase() === productionHost;
+    const source = useProduction && meta.dataset.production ? meta.dataset.production : meta.content;
     try {
-      return meta && meta.content ? new URL(meta.content).origin : '';
+      const origin = source ? new URL(source).origin : '';
+      // Runtime wajib tetap berada di origin terpisah dari app.
+      return origin && origin !== window.location.origin ? origin : '';
     } catch (error) {
       return '';
     }
@@ -1209,7 +1216,7 @@ print("Jumlah data: ", player.size())`
       if (!GODOT_RUNTIME_ORIGIN || !GODOT_RUNTIME_HOST) {
         setStatus('Runtime belum dikonfigurasi', 'error');
         appendLine(
-          'Isi <meta name="godot-runtime-origin"> dengan origin runtime Godot yang terisolasi.',
+          'Konfigurasi runtime tidak valid. Isi content (dev) dan data-production (production) pada <meta name="godot-runtime-origin"> dengan origin terpisah.',
           'console-error'
         );
         return;
@@ -1232,7 +1239,10 @@ print("Jumlah data: ", player.size())`
         if (ready) return;
         loading = false;
         setStatus('Runtime timeout', 'error');
-        appendLine('Runtime tidak siap. Periksa apakah godot-runner/build tersedia dan server mendukung .wasm.', 'console-error');
+        appendLine(
+          `Runtime tidak merespons di ${GODOT_RUNTIME_ORIGIN}. Pastikan godot-runner/host.html dan build/ tersedia di origin tersebut dan server mengirim .wasm sebagai application/wasm.`,
+          'console-error'
+        );
       }, 90000);
     }
 
