@@ -2,7 +2,7 @@
 
 Platform kursus interaktif untuk belajar **Godot Engine** dan **GDScript** dalam bahasa Indonesia. Aplikasi utama berjalan di browser—tanpa backend, tanpa build tools, dan tanpa akun. Tersedia juga **Playground Godot Web** eksperimental yang menjalankan Godot 4.7 asli melalui WebAssembly.
 
-Terinspirasi dari pengalaman belajar berbasis latihan (seperti Coddy), GodotQuest menggabungkan materi singkat, kuis, editor kode dengan syntax highlighting, simulator GDScript, target output otomatis, progres XP, streak, dan sertifikat penyelesaian.
+Dengan pendekatan belajar berbasis latihan, GodotQuest menggabungkan materi singkat, kuis, editor kode dengan syntax highlighting, simulator GDScript, target output otomatis, progres XP, streak, dan sertifikat penyelesaian.
 
 ## Fitur
 
@@ -253,6 +253,22 @@ npm run test:security       # header, CSP, MIME, allowlist, isolasi origin
 `test:security` memeriksa security headers/CSP, MIME wasm/pck, penolakan traversal/dotfile, pemisahan app/runtime, dan penolakan method selain GET/HEAD. Panduan lengkap: [SECURITY.md](SECURITY.md).
 
 Jika Chrome tidak berada di lokasi standar, set variabel lingkungan `CHROME` ke path executable-nya. Tes memakai profil Chrome sementara, sehingga tidak mengganggu data browser utama.
+
+## Kredit & Lisensi
+
+GodotQuest adalah proyek pembelajaran independen. Komponen pihak ketiga yang dipakai:
+
+- **Godot Engine** — engine dan runtime WebAssembly. Hak cipta Godot Engine contributors, lisensi MIT. "Godot" adalah merek dagang Godot Foundation; project ini tidak berafiliasi resmi. Daftar lisensi lengkap komponen engine ada di [godotengine.org/license](https://godotengine.org/license).
+- **Godot 4.7.2 Web export templates** — dipakai untuk menghasilkan `godot-runner/build/`.
+- **Sora** — font display, dirancang Jonathan Barnbrook dan Julián Moncada. Hak cipta The Sora Project Authors, SIL Open Font License 1.1.
+- **Inter** — font body, dirancang Rasmus Andersson. Hak cipta The Inter Project Authors, SIL Open Font License 1.1.
+- **JetBrains Mono** — font kode, dibuat JetBrains, Philipp Nurullin, dan Konstantin Bulenkov. Hak cipta The JetBrains Mono Project Authors, SIL Open Font License 1.1.
+- Ketiga font di atas dimuat dari **Google Fonts**.
+- **Node.js** — server development dan skrip pengujian. Lisensi MIT.
+- **Chrome DevTools Protocol** — dipakai `tools/ui-check.cjs` dan `tools/godot-check.cjs` untuk menguji browser secara headless. Google Chrome adalah merek dagang Google LLC.
+- **Ikon antarmuka** — SVG inline buatan project dan emoji sistem; tidak memakai set ikon eksternal.
+
+Kurikulum, teori, latihan, kuis, demo canvas, dan UI GodotQuest ditulis orisinal untuk project ini oleh **Marsani**.
 
 ## Catatan
 

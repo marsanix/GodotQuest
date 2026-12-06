@@ -41,7 +41,7 @@ Fitur utama saat ini:
 1. **Pragmatis dan selesai.** Utamakan solusi sederhana yang langsung berjalan. Jangan menambah backend, framework, atau dependensi tanpa persetujuan eksplisit.
 2. **Full-front-end terlebih dahulu.** Semua fitur harus berjalan sebagai HTML/CSS/JS statis kecuali user meminta sebaliknya.
 3. **Jangan memalsukan.** Jangan membuat testimoni palsu, statistik sosial palsu, atau mengklaim simulator/demo sebagai engine Godot asli. Jangan mengklaim fitur sudah diuji jika belum.
-4. **Orisinalitas.** Jangan menyalin materi, nama, aset, atau UI platform lain. Referensi eksternal (misalnya Coddy) hanya inspirasi konsep. Gunakan identitas dan tema milik project ini.
+4. **Orisinalitas.** Jangan menyalin materi, nama, aset, atau UI platform lain. Referensi eksternal hanya inspirasi konsep. Gunakan identitas dan tema milik project ini.
 5. **Konsisten.** Ikuti design system, struktur data, penamaan, dan pola yang sudah ada. Jangan memperkenalkan pola baru tanpa alasan kuat.
 6. **Uji sebelum selesai.** Wajib menjalankan validasi konten dan tes UI. Lihat Definition of Done.
 7. **Jaga progres pengguna.** Jangan mengganti ID pelajaran tanpa migrasi `localStorage`.
