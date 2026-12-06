@@ -3,6 +3,34 @@
   'use strict';
 
   const PLAYGROUND_KEY = 'godotquest_playground_v1';
+  const GODOT_PLAYGROUND_KEY = 'godotquest_godot_playground_v1';
+  const GODOT_RUNTIME_ORIGIN = (() => {
+    const meta = document.querySelector('meta[name="godot-runtime-origin"]');
+    try {
+      return meta && meta.content ? new URL(meta.content).origin : '';
+    } catch (error) {
+      return '';
+    }
+  })();
+  const GODOT_RUNTIME_HOST = GODOT_RUNTIME_ORIGIN
+    ? `${GODOT_RUNTIME_ORIGIN}/godot-runner/host.html`
+    : '';
+  const GODOT_STARTER = `extends Node2D
+
+var waktu := 0.0
+
+func _ready():
+    print("Halo dari Godot ", Engine.get_version_info().string)
+    queue_redraw()
+
+func _process(delta):
+    waktu += delta
+    queue_redraw()
+
+func _draw():
+    draw_circle(Vector2(320 + sin(waktu) * 90, 180), 44, Color("#67e8f9"))`;
+
+  let activeGodotCleanup = null;
 
   const PLAYGROUND_SAMPLES = [
     {
@@ -96,6 +124,10 @@ print("Jumlah data: ", player.size())`
 
   function setPage(html, title, options = {}) {
     const root = document.getElementById('app');
+    if (typeof activeGodotCleanup === 'function') {
+      activeGodotCleanup();
+      activeGodotCleanup = null;
+    }
     if (typeof GameDemos !== 'undefined') GameDemos.destroyAll();
     root.innerHTML = html;
     document.title = title;
@@ -123,6 +155,11 @@ print("Jumlah data: ", player.size())`
 
     if (path.startsWith('/lesson/')) {
       renderLesson(decodeURIComponent(path.slice('/lesson/'.length)));
+      return;
+    }
+
+    if (path === '/playground/godot') {
+      renderGodotPlayground();
       return;
     }
 
@@ -840,6 +877,33 @@ print("Jumlah data: ", player.size())`
     }
   }
 
+  function playgroundTabs(active) {
+    return `<div class="playground-tabs" role="tablist" aria-label="Mode playground">
+      <a class="playground-tab ${active === 'simulator' ? 'is-active' : ''}" role="tab" aria-selected="${
+        active === 'simulator'
+      }" href="#/playground">Simulator</a>
+      <a class="playground-tab ${active === 'godot' ? 'is-active' : ''}" role="tab" aria-selected="${
+        active === 'godot'
+      }" href="#/playground/godot">Godot Web <span class="tab-badge">WASM</span></a>
+    </div>`;
+  }
+
+  function loadGodotCode() {
+    try {
+      return localStorage.getItem(GODOT_PLAYGROUND_KEY);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function saveGodotCode(code) {
+    try {
+      localStorage.setItem(GODOT_PLAYGROUND_KEY, code);
+    } catch (error) {
+      /* abaikan */
+    }
+  }
+
   function renderPlayground() {
     const saved = loadPlaygroundCode();
     const defaultSample = PLAYGROUND_SAMPLES[0];
@@ -850,8 +914,9 @@ print("Jumlah data: ", player.size())`
       <div class="playground-head">
         <span class="eyebrow">Playground</span>
         <h1>Ruang eksperimen GDScript.</h1>
-        <p>Uji ide, ubah angka, dan lihat outputnya. Tidak ada target—ini tempatmu bereksperimen dengan simulator.</p>
+        <p>Uji ide, ubah angka, dan lihat outputnya dengan simulator ringan. Untuk engine Godot asli, buka tab <b>Godot Web</b>.</p>
       </div>
+      ${playgroundTabs('simulator')}
 
       <div class="playground-grid">
         <div class="playground-main">
@@ -1002,6 +1067,409 @@ print("Jumlah data: ", player.size())`
         setStatus('Menunggu', 'idle');
       });
     });
+  }
+
+  function renderGodotPlayground() {
+    const saved = loadGodotCode();
+    const initialCode = saved && saved.trim() ? saved : GODOT_STARTER;
+
+    const html = `${UI.header({ active: 'playground' })}
+    <main id="main" class="container app-main playground-page godot-playground-page">
+      <div class="playground-head">
+        <span class="eyebrow">Playground · Godot Web</span>
+        <h1>Jalankan Godot asli di browser.</h1>
+        <p>Godot 4.7 WebAssembly, bukan simulator. Tulis GDScript, klik Jalankan, dan lihat game loop serta output <code>print()</code> dari engine asli.</p>
+      </div>
+      ${playgroundTabs('godot')}
+
+      <div class="godot-grid">
+        <section class="editor-card godot-editor-card">
+          <div class="editor-toolbar">
+            <div class="file-tab"><span class="file-dot"></span> runtime.gd</div>
+            <div class="editor-actions">
+              <button class="btn btn-ghost btn-sm" type="button" data-godot-reset-code>Reset kode</button>
+              <button class="btn btn-run btn-sm" type="button" data-godot-run>▶ Jalankan</button>
+            </div>
+          </div>
+          <div data-godot-editor></div>
+          <div class="console godot-console">
+            <div class="console-head">
+              <span>Console</span>
+              <span class="console-status is-idle" data-godot-status>Belum dimuat</span>
+            </div>
+            <div class="console-body" data-godot-console>
+              <div class="console-line console-placeholder">Klik “Jalankan” untuk memuat Godot WebAssembly dan menjalankan script.</div>
+            </div>
+          </div>
+          <div class="workbench-actions godot-actions">
+            <button class="btn btn-ghost" type="button" data-godot-stop>Stop runtime</button>
+            <span class="muted small">Runtime dimuat sesuai permintaan, ±38 MB.</span>
+          </div>
+        </section>
+
+        <aside class="godot-side">
+          <div class="godot-frame-card">
+            <div class="godot-frame-head">
+              <span><span class="status-dot" aria-hidden="true"></span> Godot viewport</span>
+              <div class="godot-frame-actions">
+                <span class="godot-runtime-badge">Godot 4.7 · WASM</span>
+                <button
+                  type="button"
+                  class="godot-fullscreen-btn"
+                  data-godot-fullscreen
+                  aria-pressed="false"
+                  title="Tampilkan Godot viewport fullscreen"
+                >⛶ Fullscreen</button>
+              </div>
+            </div>
+            <div class="godot-frame-wrap" data-godot-frame-wrap>
+              <div class="godot-placeholder" data-godot-placeholder>
+                <span class="godot-placeholder-icon" aria-hidden="true">⚙</span>
+                <strong>Runtime belum dimuat</strong>
+                <p>Unduhan awal sekitar 38 MB. Setelah aktif, jalankan kode baru tanpa memuat ulang seluruh engine.</p>
+                <button class="btn btn-primary btn-sm" type="button" data-godot-load>Muat Godot Runtime</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="side-card godot-note">
+            <h3>Catatan PoC</h3>
+            <ul>
+              <li>Engine Godot 4.7 asli berjalan sebagai WebAssembly di browser.</li>
+              <li>Script harus <code>extends Node2D</code>.</li>
+              <li>Output <code>print()</code> dan error tampil di console.</li>
+              <li>Runtime berjalan di origin terpisah, terisolasi dari localStorage dan DOM aplikasi.</li>
+              <li>Gunakan <b>Stop runtime</b> jika kode macet, misalnya loop tak berujung.</li>
+            </ul>
+          </div>
+          <p class="playground-note">Tekan <kbd>Ctrl</kbd> + <kbd>Enter</kbd> di editor untuk menjalankan. Runtime membutuhkan HTTP server, bukan <code>file://</code>.</p>
+        </aside>
+      </div>
+    </main>
+    ${UI.footer()}`;
+
+    setPage(html, 'Godot Web Playground — GodotQuest');
+
+    const mount = document.querySelector('[data-godot-editor]');
+    const frameCard = document.querySelector('.godot-frame-card');
+    const frameWrap = document.querySelector('[data-godot-frame-wrap]');
+    const placeholder = document.querySelector('[data-godot-placeholder]');
+    const consoleBody = document.querySelector('[data-godot-console]');
+    const statusEl = document.querySelector('[data-godot-status]');
+    const loadButton = document.querySelector('[data-godot-load]');
+    const runButton = document.querySelector('[data-godot-run]');
+    const stopButton = document.querySelector('[data-godot-stop]');
+    const resetCodeButton = document.querySelector('[data-godot-reset-code]');
+    const fullscreenButton = document.querySelector('[data-godot-fullscreen]');
+
+    let iframe = null;
+    let ready = false;
+    let loading = false;
+    let pendingCode = null;
+    let loadTimer = 0;
+    let saveTimer = 0;
+    let pseudoFullscreen = false;
+
+    function setStatus(text, tone = 'idle') {
+      if (!statusEl) return;
+      statusEl.textContent = text;
+      statusEl.className = `console-status ${tone === 'idle' ? 'is-idle' : `is-${tone}`}`;
+    }
+
+    function clearConsole() {
+      if (consoleBody) consoleBody.innerHTML = '';
+    }
+
+    function appendLine(text, className = 'console-line') {
+      if (!consoleBody) return;
+      const placeholderLine = consoleBody.querySelector('.console-placeholder');
+      if (placeholderLine) placeholderLine.remove();
+      const line = document.createElement('div');
+      line.className = className;
+      line.textContent = text || ' ';
+      consoleBody.appendChild(line);
+      while (consoleBody.children.length > 180) {
+        consoleBody.firstElementChild.remove();
+      }
+      consoleBody.scrollTop = consoleBody.scrollHeight;
+    }
+
+    function showRuntimeMessage() {
+      setStatus('Memuat ±38 MB...', 'ok');
+      appendLine('Memuat Godot WebAssembly. Unduhan pertama bisa beberapa detik.', 'console-note');
+    }
+
+    function createRuntime() {
+      if (iframe || loading) return;
+      if (window.location.protocol === 'file:') {
+        setStatus('Butuh HTTP server', 'error');
+        appendLine('Godot runtime tidak bisa dimuat dari file://. Jalankan lewat server statis.', 'console-error');
+        return;
+      }
+      if (!GODOT_RUNTIME_ORIGIN || !GODOT_RUNTIME_HOST) {
+        setStatus('Runtime belum dikonfigurasi', 'error');
+        appendLine(
+          'Isi <meta name="godot-runtime-origin"> dengan origin runtime Godot yang terisolasi.',
+          'console-error'
+        );
+        return;
+      }
+
+      loading = true;
+      ready = false;
+      if (placeholder) placeholder.hidden = true;
+      iframe = document.createElement('iframe');
+      iframe.className = 'godot-frame';
+      iframe.title = 'Godot Web runtime';
+      iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      iframe.setAttribute('referrerpolicy', 'origin');
+      iframe.setAttribute('allow', 'autoplay');
+      iframe.src = GODOT_RUNTIME_HOST;
+      frameWrap.appendChild(iframe);
+      showRuntimeMessage();
+
+      loadTimer = window.setTimeout(() => {
+        if (ready) return;
+        loading = false;
+        setStatus('Runtime timeout', 'error');
+        appendLine('Runtime tidak siap. Periksa apakah godot-runner/build tersedia dan server mendukung .wasm.', 'console-error');
+      }, 90000);
+    }
+
+    function sendCode(code) {
+      if (!iframe) {
+        pendingCode = code;
+        clearConsole();
+        createRuntime();
+        return;
+      }
+      if (!ready) {
+        pendingCode = code;
+        setStatus('Menunggu runtime...', 'ok');
+        return;
+      }
+
+      pendingCode = null;
+      clearConsole();
+      setStatus('Menjalankan...', 'ok');
+      appendLine('▶ Menjalankan script...', 'console-note');
+      try {
+        iframe.contentWindow.postMessage(
+          { type: 'lgo-run', code },
+          GODOT_RUNTIME_ORIGIN
+        );
+      } catch (error) {
+        setStatus('Bridge error', 'error');
+        appendLine(`✖ Gagal mengirim kode ke runtime: ${error.message}`, 'console-error');
+      }
+    }
+
+    function runCode() {
+      const code = editor.getValue();
+      if (!code.trim()) {
+        UI.toast('Tulis GDScript terlebih dahulu.', 'error');
+        return;
+      }
+      saveGodotCode(code);
+      if (iframe) {
+        sendCode(code);
+      } else {
+        pendingCode = code;
+        clearConsole();
+        createRuntime();
+      }
+    }
+
+    function stopRuntime() {
+      window.clearTimeout(loadTimer);
+      loadTimer = 0;
+      if (iframe) {
+        iframe.remove();
+        iframe = null;
+      }
+      ready = false;
+      loading = false;
+      pendingCode = null;
+      if (placeholder) placeholder.hidden = false;
+      setStatus('Dihentikan', 'idle');
+      appendLine('Runtime dihentikan. Klik Jalankan untuk memuat ulang.', 'console-note');
+    }
+
+    function onMessage(event) {
+      if (!iframe || event.source !== iframe.contentWindow) return;
+      if (event.origin !== GODOT_RUNTIME_ORIGIN) return;
+      let data = event.data;
+      if (typeof data === 'string') {
+        try {
+          data = JSON.parse(data);
+        } catch (error) {
+          return;
+        }
+      }
+      if (!data || data.sender !== 'lgo-godot') return;
+
+      if (data.type === 'ready') {
+        ready = true;
+        loading = false;
+        window.clearTimeout(loadTimer);
+        loadTimer = 0;
+        setStatus('Siap', 'ok');
+        appendLine(`Godot ${data.version || ''} siap.`, 'console-note');
+        if (pendingCode !== null) {
+          const code = pendingCode;
+          pendingCode = null;
+          sendCode(code);
+        }
+      } else if (data.type === 'running') {
+        setStatus('Menjalankan...', 'ok');
+      } else if (data.type === 'ran') {
+        setStatus('Berjalan', 'success');
+      } else if (data.type === 'output') {
+        const text = String(data.text || '').replace(/\n$/, '');
+        if (text) {
+          text.split('\n').forEach((line) => appendLine(line, data.error ? 'console-error' : 'console-line'));
+        }
+      } else if (data.type === 'error') {
+        setStatus('Error', 'error');
+        appendLine(`✖ ${data.message || 'Terjadi error di Godot.'}`, 'console-error');
+      }
+    }
+
+    const editor = CodeEditor.create(mount, {
+      value: initialCode,
+      minHeight: 300,
+      onRun: runCode,
+      onChange: (value) => {
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(() => saveGodotCode(value), 300);
+      }
+    });
+
+    if (loadButton) {
+      loadButton.addEventListener('click', () => {
+        if (!iframe) {
+          clearConsole();
+          createRuntime();
+        }
+      });
+    }
+
+    if (runButton) runButton.addEventListener('click', runCode);
+
+    if (stopButton) {
+      stopButton.addEventListener('click', stopRuntime);
+    }
+
+    if (resetCodeButton) {
+      resetCodeButton.addEventListener('click', () => {
+        editor.setValue(GODOT_STARTER);
+        saveGodotCode(GODOT_STARTER);
+        UI.toast('Kode dikembalikan ke contoh awal.', 'info');
+      });
+    }
+
+    function updateFullscreenButton() {
+      if (!fullscreenButton || !frameCard) return;
+      const active = document.fullscreenElement === frameCard || pseudoFullscreen;
+      fullscreenButton.textContent = active ? '✕ Keluar' : '⛶ Fullscreen';
+      fullscreenButton.setAttribute('aria-pressed', String(active));
+      fullscreenButton.title = active
+        ? 'Keluar dari fullscreen'
+        : 'Tampilkan Godot viewport fullscreen';
+    }
+
+    function enterPseudoFullscreen() {
+      if (!frameCard) return;
+      pseudoFullscreen = true;
+      frameCard.classList.add('is-pseudo-fullscreen');
+      document.documentElement.classList.add('godot-pseudo-fullscreen');
+      document.body.classList.add('godot-pseudo-fullscreen');
+      updateFullscreenButton();
+    }
+
+    function exitPseudoFullscreen() {
+      pseudoFullscreen = false;
+      if (frameCard) frameCard.classList.remove('is-pseudo-fullscreen');
+      document.documentElement.classList.remove('godot-pseudo-fullscreen');
+      document.body.classList.remove('godot-pseudo-fullscreen');
+      updateFullscreenButton();
+    }
+
+    async function toggleFullscreen() {
+      if (!frameCard) return;
+
+      if (document.fullscreenElement === frameCard) {
+        await document.exitFullscreen().catch(() => {});
+        updateFullscreenButton();
+        return;
+      }
+
+      if (pseudoFullscreen) {
+        exitPseudoFullscreen();
+        return;
+      }
+
+      if (typeof frameCard.requestFullscreen === 'function') {
+        try {
+          await frameCard.requestFullscreen();
+          updateFullscreenButton();
+          return;
+        } catch (error) {
+          /* Fallback ke mode fixed viewport. */
+        }
+      }
+
+      enterPseudoFullscreen();
+      UI.toast('Fullscreen browser tidak tersedia; memakai mode layar penuh.', 'info');
+    }
+
+    function onFullscreenChange() {
+      if (document.fullscreenElement === frameCard && pseudoFullscreen) {
+        exitPseudoFullscreen();
+      }
+      updateFullscreenButton();
+    }
+
+    function onFullscreenKeydown(event) {
+      if (pseudoFullscreen && event.key === 'Escape') {
+        event.preventDefault();
+        exitPseudoFullscreen();
+      }
+    }
+
+    if (fullscreenButton) {
+      if (frameCard && typeof frameCard.requestFullscreen !== 'function') {
+        fullscreenButton.addEventListener('click', () => {
+          enterPseudoFullscreen();
+          UI.toast('Fullscreen browser tidak tersedia; memakai mode layar penuh.', 'info');
+        });
+      } else {
+        fullscreenButton.addEventListener('click', toggleFullscreen);
+      }
+    }
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('keydown', onFullscreenKeydown);
+    updateFullscreenButton();
+
+    window.addEventListener('message', onMessage);
+    activeGodotCleanup = () => {
+      window.removeEventListener('message', onMessage);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('keydown', onFullscreenKeydown);
+      window.clearTimeout(loadTimer);
+      window.clearTimeout(saveTimer);
+      if (pseudoFullscreen) exitPseudoFullscreen();
+      if (document.fullscreenElement === frameCard) {
+        document.exitFullscreen().catch(() => {});
+      }
+      if (iframe) {
+        iframe.remove();
+        iframe = null;
+      }
+      ready = false;
+      loading = false;
+      pendingCode = null;
+    };
   }
 
   /* ------------------------------------------------------------------ */

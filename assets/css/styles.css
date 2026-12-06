@@ -2154,6 +2154,7 @@ h1, h2, h3, h4, p {
 
 .editor-viewport {
   display: flex;
+  align-items: flex-start;
   max-height: 390px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -3176,6 +3177,309 @@ body.demo-fullscreen-open {
 
 .playground-page {
   max-width: 1180px;
+}
+
+.playground-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 22px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(148, 178, 255, 0.03);
+}
+
+.playground-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.playground-tab:hover {
+  background: rgba(148, 178, 255, 0.06);
+  color: var(--text);
+}
+
+.playground-tab.is-active {
+  background: rgba(77, 163, 255, 0.14);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(77, 163, 255, 0.22);
+}
+
+.tab-badge {
+  padding: 2px 5px;
+  border: 1px solid rgba(103, 232, 249, 0.25);
+  border-radius: 4px;
+  background: rgba(103, 232, 249, 0.07);
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  letter-spacing: 0.06em;
+}
+
+.godot-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.godot-editor-card {
+  min-width: 0;
+}
+
+.godot-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.godot-frame-card {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: #070d18;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.3);
+}
+
+.godot-frame-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 15px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 0.78rem;
+}
+
+.godot-frame-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.godot-fullscreen-btn {
+  padding: 5px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: rgba(148, 178, 255, 0.05);
+  color: var(--text-soft);
+  font-family: var(--font-body);
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.godot-fullscreen-btn:hover:not(:disabled) {
+  border-color: rgba(103, 232, 249, 0.35);
+  background: rgba(103, 232, 249, 0.08);
+  color: var(--text);
+}
+
+.godot-fullscreen-btn[aria-pressed='true'] {
+  border-color: rgba(74, 222, 128, 0.32);
+  background: rgba(74, 222, 128, 0.08);
+  color: #bbf7d0;
+}
+
+.godot-fullscreen-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+html.godot-pseudo-fullscreen,
+body.godot-pseudo-fullscreen {
+  overflow: hidden;
+}
+
+.godot-frame-card:fullscreen,
+.godot-frame-card.is-pseudo-fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+  background: #050912;
+  box-shadow: none;
+}
+
+.godot-frame-card.is-pseudo-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+
+.godot-frame-card:fullscreen .godot-frame-head,
+.godot-frame-card.is-pseudo-fullscreen .godot-frame-head {
+  flex: none;
+  background: #070d18;
+}
+
+.godot-frame-card:fullscreen .godot-frame-wrap,
+.godot-frame-card.is-pseudo-fullscreen .godot-frame-wrap {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+
+.godot-frame-card:fullscreen .godot-frame,
+.godot-frame-card.is-pseudo-fullscreen .godot-frame {
+  width: 100%;
+  height: 100%;
+}
+
+.godot-runtime-badge {
+  padding: 3px 7px;
+  border: 1px solid rgba(103, 232, 249, 0.2);
+  border-radius: 5px;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.03em;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.1);
+}
+
+.godot-frame-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #050912;
+}
+
+.godot-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+.godot-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 20px;
+  background:
+    radial-gradient(420px 220px at 50% 35%, rgba(34, 211, 238, 0.1), transparent 70%),
+    #070d18;
+  text-align: center;
+}
+
+.godot-placeholder[hidden] {
+  display: none;
+}
+
+.godot-placeholder-icon {
+  font-size: 1.6rem;
+  color: var(--accent-soft);
+}
+
+.godot-placeholder strong {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+}
+
+.godot-placeholder p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+
+.godot-console .console-body {
+  max-height: 180px;
+}
+
+.godot-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.godot-actions .small {
+  max-width: 220px;
+  text-align: right;
+  line-height: 1.4;
+}
+
+.godot-note {
+  background:
+    radial-gradient(260px 120px at 100% 0%, rgba(74, 222, 128, 0.08), transparent 70%),
+    rgba(12, 21, 37, 0.6);
+}
+
+.godot-note ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.7;
+}
+
+.godot-note li {
+  margin-bottom: 4px;
+}
+
+.godot-note code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(148, 178, 255, 0.07);
+  color: #bae6fd;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+@media (max-width: 1080px) {
+  .godot-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .playground-tabs {
+    width: 100%;
+  }
+
+  .godot-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .godot-actions .small {
+    max-width: none;
+    text-align: left;
+  }
 }
 
 .playground-head {

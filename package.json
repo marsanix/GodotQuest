@@ -2,11 +2,13 @@
   "name": "godotquest",
   "version": "1.0.0",
   "private": true,
-  "description": "Platform belajar Godot interaktif berbahasa Indonesia — full front-end, tanpa build tools.",
+  "description": "Platform belajar Godot interaktif berbahasa Indonesia — full front-end, aplikasi utama tanpa build tools, runtime Godot WebAssembly opsional.",
   "scripts": {
     "dev": "node tools/serve.cjs",
     "validate": "node tools/validate.cjs",
-    "test:ui": "node tools/ui-check.cjs"
+    "test:ui": "node tools/ui-check.cjs",
+    "test:godot": "node tools/godot-check.cjs",
+    "test:security": "node tools/security-check.cjs"
   },
   "keywords": [
     "godot",

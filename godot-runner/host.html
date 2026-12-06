@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Godot Runtime Host</title>
+  <style>
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050912;
+    }
+    iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #050912;
+    }
+  </style>
+</head>
+<body>
+  <iframe
+    id="godot"
+    title="Godot engine"
+    src="build/index.html"
+    sandbox="allow-scripts allow-same-origin"
+    allow="autoplay"
+  ></iframe>
+  <script>
+    (function () {
+      'use strict';
+
+      const frame = document.getElementById('godot');
+      const allowedParent = (function () {
+        try {
+          if (document.referrer) return new URL(document.referrer).origin;
+        } catch (error) {
+          /* abaikan */
+        }
+        try {
+          if (location.ancestorOrigins && location.ancestorOrigins.length) {
+            return location.ancestorOrigins[0];
+          }
+        } catch (error) {
+          /* abaikan */
+        }
+        return null;
+      })();
+
+      let ready = false;
+      let pendingCode = null;
+
+      function postToParent(payload) {
+        if (!allowedParent) return;
+        window.parent.postMessage(JSON.stringify(payload), allowedParent);
+      }
+
+      function sendToGodot(code) {
+        if (typeof code !== 'string') return;
+        if (!ready) {
+          pendingCode = code;
+          return;
+        }
+        try {
+          frame.contentWindow.lgoReceiveCode(code);
+        } catch (error) {
+          /* runtime belum siap */
+        }
+      }
+
+      window.addEventListener('message', function (event) {
+        if (event.source !== window.parent) return;
+        if (!allowedParent || event.origin !== allowedParent) return;
+
+        let data = event.data;
+        if (typeof data === 'string') {
+          try {
+            data = JSON.parse(data);
+          } catch (error) {
+            return;
+          }
+        }
+        if (!data || data.type !== 'lgo-run' || typeof data.code !== 'string') return;
+        sendToGodot(data.code);
+      });
+
+      window.addEventListener('message', function (event) {
+        if (event.source !== frame.contentWindow) return;
+
+        let data = event.data;
+        if (typeof data === 'string') {
+          try {
+            data = JSON.parse(data);
+          } catch (error) {
+            return;
+          }
+        }
+        if (!data || data.sender !== 'lgo-godot') return;
+
+        if (data.type === 'ready') {
+          ready = true;
+          if (pendingCode !== null) {
+            const code = pendingCode;
+            pendingCode = null;
+            sendToGodot(code);
+          }
+        }
+
+        if (['ready', 'running', 'ran', 'output', 'error'].includes(data.type)) {
+          postToParent(data);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

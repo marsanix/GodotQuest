@@ -338,6 +338,32 @@ async function main() {
   assert(/Berhasil/i.test(playground.status), 'Status playground berhasil');
   assert(playground.editor, 'Editor playground tersedia');
 
+  console.log('Playground — Godot Web (halaman)');
+  await navigateHash('#/playground/godot');
+  await waitFor(`document.querySelector('[data-godot-run]') !== null`);
+  const godotPage = await evaluate(`({
+    tabs: document.querySelectorAll('.playground-tab').length,
+    active: document.querySelector('.playground-tab.is-active')?.textContent.replace(/\\s+/g, ' ').trim(),
+    editor: Boolean(document.querySelector('.godot-playground-page .editor-textarea')),
+    placeholder: !document.querySelector('[data-godot-placeholder]')?.hidden,
+    iframes: document.querySelectorAll('.godot-frame').length,
+    load: Boolean(document.querySelector('[data-godot-load]')),
+    run: Boolean(document.querySelector('[data-godot-run]')),
+    stop: Boolean(document.querySelector('[data-godot-stop]')),
+    fullscreen: Boolean(document.querySelector('[data-godot-fullscreen]')),
+    status: document.querySelector('[data-godot-status]')?.textContent.trim()
+  })`);
+  assert(godotPage.tabs === 2, 'Dua tab Playground tampil');
+  assert(/Godot Web/.test(godotPage.active), 'Tab Godot Web aktif');
+  assert(godotPage.editor, 'Editor Godot tersedia');
+  assert(godotPage.placeholder, 'Placeholder runtime tampil');
+  assert(godotPage.iframes === 0, 'Runtime tidak dimuat otomatis');
+  assert(godotPage.load && godotPage.run && godotPage.stop, 'Tombol runtime tersedia');
+  assert(godotPage.fullscreen, 'Tombol fullscreen Godot viewport tersedia');
+  assert(godotPage.status === 'Belum dimuat', 'Status runtime awal benar');
+
+  await navigateHash('#/playground');
+
   console.log('Skip link');
   const skipBefore = await evaluate('location.hash');
   await click('.skip-link');

@@ -10,18 +10,74 @@ const Store = (() => {
     lastLesson: null
   });
 
+  const LEGACY_LESSON_IDS = new Set(['proyek-koin']);
+
+  function isKnownLessonId(id) {
+    return typeof id === 'string' && Boolean(findLesson(id) || LEGACY_LESSON_IDS.has(id));
+  }
+
+  function sanitizeName(value) {
+    if (typeof value !== 'string') return '';
+    return value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60);
+  }
+
+  function sanitizeState(parsed) {
+    const next = defaults();
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return next;
+
+    const completed = parsed.completed;
+    if (completed && typeof completed === 'object' && !Array.isArray(completed)) {
+      let seen = 0;
+      for (const [id, value] of Object.entries(completed)) {
+        seen += 1;
+        if (seen > 5000) break;
+        if (isKnownLessonId(id) && typeof value === 'string' && value.length <= 64) {
+          next.completed[id] = value;
+        }
+      }
+    }
+
+    const code = parsed.code;
+    if (code && typeof code === 'object' && !Array.isArray(code)) {
+      let seen = 0;
+      for (const [id, value] of Object.entries(code)) {
+        seen += 1;
+        if (seen > 5000) break;
+        if (isKnownLessonId(id) && typeof value === 'string') {
+          next.code[id] = value.slice(0, 200000);
+        }
+      }
+    }
+
+    const profile = parsed.profile;
+    if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+      next.profile.name = sanitizeName(profile.name);
+    }
+
+    const streak = parsed.streak;
+    if (streak && typeof streak === 'object' && !Array.isArray(streak)) {
+      if (Number.isFinite(streak.count)) {
+        next.streak.count = Math.max(0, Math.min(100000, Math.trunc(streak.count)));
+      }
+      if (typeof streak.last === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(streak.last)) {
+        next.streak.last = streak.last;
+      }
+    }
+
+    if (isKnownLessonId(parsed.lastLesson)) {
+      next.lastLesson = parsed.lastLesson;
+    }
+
+    return next;
+  }
+
   let state = defaults();
   let storageOk = true;
 
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
-      state = Object.assign(defaults(), parsed);
-      state.completed = parsed.completed || {};
-      state.code = parsed.code || {};
-      state.profile = Object.assign({ name: '' }, parsed.profile || {});
-      state.streak = Object.assign({ count: 0, last: null }, parsed.streak || {});
+      state = sanitizeState(JSON.parse(raw));
     }
   } catch (error) {
     storageOk = false;
@@ -30,12 +86,16 @@ const Store = (() => {
   /* Migrasi ID pelajaran lama setelah rebranding Coin Collector → Pendar Rimba. */
   let migrated = false;
   if (state.completed['proyek-koin']) {
-    state.completed['proyek-pendar'] = state.completed['proyek-koin'];
+    if (!state.completed['proyek-pendar']) {
+      state.completed['proyek-pendar'] = state.completed['proyek-koin'];
+    }
     delete state.completed['proyek-koin'];
     migrated = true;
   }
   if (state.code['proyek-koin']) {
-    state.code['proyek-pendar'] = state.code['proyek-koin'];
+    if (!state.code['proyek-pendar']) {
+      state.code['proyek-pendar'] = state.code['proyek-koin'];
+    }
     delete state.code['proyek-koin'];
     migrated = true;
   }
@@ -103,7 +163,8 @@ const Store = (() => {
   }
 
   function setCode(id, code) {
-    state.code[id] = code;
+    if (!isKnownLessonId(id)) return;
+    state.code[id] = String(code).slice(0, 200000);
     state.lastLesson = id;
     save();
   }
@@ -113,7 +174,7 @@ const Store = (() => {
   }
 
   function setName(name) {
-    state.profile.name = String(name).slice(0, 60);
+    state.profile.name = sanitizeName(String(name));
     save();
   }
 
@@ -294,7 +355,7 @@ const UI = (() => {
         <div class="footer-col">
           <h4>Catatan</h4>
           <p>Simulator GDScript di situs ini adalah versi ringkas untuk latihan, bukan pengganti Godot Engine.</p>
-          <a href="https://godotengine.org" target="_blank" rel="noopener">godotengine.org ↗</a>
+          <a href="https://godotengine.org" target="_blank" rel="noopener noreferrer">godotengine.org ↗</a>
         </div>
       </div>
       <div class="container footer-bottom">

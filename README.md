@@ -1,6 +1,6 @@
 # GodotQuest
 
-Platform kursus interaktif untuk belajar **Godot Engine** dan **GDScript** dalam bahasa Indonesia. Seluruh aplikasi berjalan di browser—tanpa backend, tanpa build tools, dan tanpa akun.
+Platform kursus interaktif untuk belajar **Godot Engine** dan **GDScript** dalam bahasa Indonesia. Aplikasi utama berjalan di browser—tanpa backend, tanpa build tools, dan tanpa akun. Tersedia juga **Playground Godot Web** eksperimental yang menjalankan Godot 4.7 asli melalui WebAssembly.
 
 Terinspirasi dari pengalaman belajar berbasis latihan (seperti Coddy), GodotQuest menggabungkan materi singkat, kuis, editor kode dengan syntax highlighting, simulator GDScript, target output otomatis, progres XP, streak, dan sertifikat penyelesaian.
 
@@ -17,7 +17,8 @@ Terinspirasi dari pengalaman belajar berbasis latihan (seperti Coddy), GodotQues
 - **Editor GDScript** dengan syntax highlighting, auto-indent, line numbers, dan shortcut `Ctrl/Cmd + Enter` untuk menjalankan kode.
 - **View Code** pada setiap demo: dialog GDScript ringkas yang fokus ke fungsi inti, memakai shape/vektor sederhana dengan warna demo, plus tombol salin.
 - **Pemeriksaan otomatis** dengan membandingkan output terhadap target.
-- **Playground** untuk eksperimen bebas dengan contoh kode.
+- **Playground simulator** untuk eksperimen bebas dengan contoh kode.
+- **Godot Web Playground (PoC)** di `#/playground/godot`: GDScript dinamis dijalankan oleh **Godot 4.7 WebAssembly asli**, lengkap dengan console `print()`/error, rerun tanpa boot ulang, dan tombol Stop. Runtime dimuat sesuai permintaan (±38 MB).
 - **Progres tersimpan** di `localStorage`: pelajaran selesai, XP, streak, kode terakhir, dan nama sertifikat.
 - **Sertifikat** yang bisa dicetak atau disimpan sebagai PDF setelah semua pelajaran selesai.
 - **Responsif** dan mendukung `prefers-reduced-motion` serta gaya print.
@@ -29,23 +30,45 @@ Prasyarat: browser modern (Chrome, Edge, Firefox, Safari). Node.js hanya diperlu
 ```bash
 # dari folder proyek
 npm run dev
-# buka http://localhost:4173
+# app:    http://localhost:4173
+# runtime: http://127.0.0.1:4174 (dimuat otomatis oleh app)
 ```
 
-Alternatif paling sederhana: buka `index.html` langsung di browser. Semua aset bersifat relatif dan aplikasi tidak memakai module/fetch, sehingga tetap berjalan tanpa server. Namun, beberapa browser membatasi `localStorage` pada protokol `file://`; memakai server statis lebih disarankan.
+`npm run dev` menjalankan dua origin: aplikasi (4173) dan Godot runtime (4174). Godot Web Playground membutuhkan HTTP server karena WebAssembly dan iframe tidak dapat dimuat dari `file://`.
+
+Alternatif untuk aplikasi utama tanpa Godot Playground: buka `index.html` langsung. Namun beberapa browser membatasi `localStorage` pada `file://`.
 
 ## Deployment
 
-Tidak ada proses build. Unggah seluruh isi folder ke hosting statis apa pun:
+Aplikasi utama tidak membutuhkan build, tetapi Godot Web Playground membutuhkan **dua origin** dan **security headers**. Jangan menganggap deployment static biasa sudah aman.
 
-- Nginx / Apache / Caddy
-- GitHub Pages
-- Netlify / Vercel / Cloudflare Pages
-- Hosting cPanel (unggah via FTP)
+- **App origin**: `index.html` + `assets/`.
+- **Runtime origin** (subdomain/host terpisah): `godot-runner/host.html` + `godot-runner/build/`.
+- Ubah `<meta name="godot-runtime-origin">` di `index.html` ke origin runtime production.
+- App CSP `frame-src` harus memuat origin runtime.
+- Runtime CSP `frame-ancestors` harus memuat origin app.
+- Kirim `.wasm` sebagai `application/wasm` dan `.pck` sebagai `application/octet-stream`.
+- Jangan mengekspos `.git`, source, `README.md`, atau file dot.
+- Aktifkan HTTPS + HSTS; jangan mencampur HTTP/HTTPS.
+
+Contoh Nginx, daftar header, checklist, dan pemetaan OWASP ada di **[SECURITY.md](SECURITY.md)**. `tools/serve.cjs` adalah referensi development untuk dua origin, allowlist, MIME, dan header—bukan server production.
+
+Hosting yang mendukung custom headers: Nginx/Apache/Caddy, Cloudflare Pages, Netlify/Vercel dengan konfigurasi headers. GitHub Pages tidak mendukung custom security headers; gunakan host/CDN lain untuk deployment yang hardened.
+
+Runtime dimuat hanya saat pengguna membuka tab Godot Web dan menekan Jalankan/Muat, sehingga tidak memperlambat halaman lain. Untuk produksi, aktifkan kompresi Brotli/Gzip dan cache jangka panjang untuk aset runtime.
 
 Karena routing memakai hash (`#/learn`, `#/lesson/...`), tidak perlu konfigurasi rewrite di server.
 
-Font Google Fonts dimuat dari CDN; jika offline, aplikasi tetap berjalan dengan font sistem.
+Font Google Fonts dimuat dari CDN; jika offline, aplikasi utama tetap berjalan dengan font sistem. Untuk kebijakan ketat, self-host font dan sesuaikan CSP.
+
+## Keamanan
+
+- Runtime Godot berjalan di **origin terpisah** di dalam iframe sandbox; kode user tidak dapat membaca `localStorage`/DOM aplikasi.
+- Komunikasi memakai `postMessage` dengan validasi source, origin, dan tipe pesan.
+- App dan runtime mengirim CSP, `X-Content-Type-Options`, `X-Frame-Options`/`frame-ancestors`, Referrer-Policy, Permissions-Policy, dan CORP.
+- Static server hanya melayani allowlist path, menolak dotfile/traversal/symlink, dan hanya menerima GET/HEAD.
+- State `localStorage` divalidasi schema; ID/kode asing dibuang.
+- Detail, residual risk, dan checklist production: **[SECURITY.md](SECURITY.md)**.
 
 ## Struktur
 
@@ -62,12 +85,25 @@ Font Google Fonts dimuat dari CDN; jika offline, aplikasi tetap berjalan dengan 
 │       ├── demos.js          # demo playable: platformer, Pendar Rimba, Ruang Gravitasi
 │       ├── landing.js        # markup landing page
 │       └── app.js            # router, dashboard, lesson player, playground, sertifikat
+├── godot-runner/             # project Godot 4.7 + Web export (opsional)
+│   ├── main.gd               # bridge JS ↔ Godot + dynamic GDScript runner
+│   ├── main.tscn
+│   ├── project.godot
+│   ├── export_presets.cfg
+│   ├── host.html             # wrapper origin runtime + postMessage relay
+│   └── build/                # hasil export Web: index.html/js/wasm/pck
 ├── tools/
-│   ├── serve.cjs             # server statis development
+│   ├── serve.cjs             # server dev dua origin + headers/allowlist/MIME
 │   ├── validate.cjs          # validasi solusi latihan & kunci kuis
-│   └── ui-check.cjs          # tes UI end-to-end via Chrome DevTools Protocol
+│   ├── ui-check.cjs          # tes UI end-to-end via Chrome DevTools Protocol
+│   ├── godot-check.cjs       # tes integrasi runtime Godot WebAssembly
+│   └── security-check.cjs    # tes header, allowlist, MIME, isolasi origin
+├── SECURITY.md               # model ancaman, OWASP mapping, config production
+├── CLAUDE.md                 # instruksi pengembangan untuk AI agent
 └── package.json
 ```
+
+Untuk kontributor dan AI agent, baca [CLAUDE.md](CLAUDE.md)—dokumen tersebut merangkum arsitektur, konvensi, keputusan produk, alur pengujian, dan Definition of Done project ini.
 
 ## Menambah atau Mengubah Pelajaran
 
@@ -129,6 +165,55 @@ Setiap demo memiliki overlay mulai/jeda/selesai, tombol **View Code**, tombol **
 
 Tombol **View Code** membuka dialog berisi versi ringkas GDScript untuk demo tersebut. Kode fokus pada fungsi inti (`_process`, `_physics_process`, `_draw`) dan menggambar objek dengan `draw_rect` / `draw_circle` / `draw_line` memakai warna demo, tanpa aset atau scene tambahan. Tombol **Salin kode** menyalin versi ringkas itu ke clipboard. Demo tetap berjalan di `<canvas>` 2D dan **bukan** Godot Engine—tujuannya membantu pelajar melihat konsep yang sedang dijelaskan.
 
+## Godot Web Playground (PoC)
+
+Route: **`#/playground/godot`**.
+
+Ini bukan simulator dan bukan canvas demo. Halaman ini memuat **Godot 4.7.2 asli yang dikompilasi ke WebAssembly** di dalam iframe, lalu mengirim GDScript dari editor ke engine tersebut.
+
+- Runtime dimuat atas permintaan (±38 MB), tidak otomatis.
+- Script dikompilasi oleh Godot dengan `GDScript.new()` + `source_code` + `reload()`, lalu ditempelkan ke node `Node2D`.
+- `print()` dan error ditangkap melalui subclass `Logger` + `OS.add_logger`, diteruskan ke console halaman.
+- Kode baru bisa dijalankan berulang tanpa memuat ulang engine.
+- Tombol **Fullscreen** memperbesar Godot viewport memakai Fullscreen API, dengan fallback mode fixed viewport jika browser menolak. Tekan `Esc` atau tombol **Keluar** untuk kembali.
+- Tombol **Stop runtime** melepas iframe/engine; Jalankan berikutnya memuat ulang.
+- Script harus diawali `extends Node2D`.
+
+### Isolasi origin
+
+Runtime **tidak** dijalankan same-origin dengan aplikasi:
+
+- app memuat `godot-runner/host.html` dari origin runtime di iframe sandbox,
+- wrapper menyematkan build Godot,
+- app ↔ wrapper ↔ Godot memakai `postMessage`,
+- kode user tidak dapat membaca DOM atau `localStorage` app.
+
+Konfigurasi wajib:
+
+- `<meta name="godot-runtime-origin" content="...">` di `index.html`,
+- app CSP `frame-src` memuat origin runtime,
+- runtime CSP `frame-ancestors` memuat origin app,
+- header production sesuai [SECURITY.md](SECURITY.md).
+
+### Build runtime
+
+Butuh Godot **4.7.2** dan Web export templates. Setelah mengubah `godot-runner/main.gd` atau project, re-export:
+
+```bash
+godot --headless --path godot-runner --export-release "Web" godot-runner/build/index.html
+```
+
+`export_presets.cfg` mengecualikan folder `build/*` agar hasil export tidak ikut terpaket ke dalam PCK. Folder `build/` berisi `.gdignore` agar tidak diimpor ulang oleh Godot. Deploy juga `godot-runner/host.html` di runtime origin.
+
+### Batasan PoC
+
+- Isolasi data app sudah diterapkan lewat origin terpisah dan sandbox iframe, tetapi belum ada sandbox komputasi/kuota CPU. Kode user tetap berjalan di perangkat pengguna.
+- Belum ada loop guard/heartbeat: script dengan loop tak berujung dapat membekukan engine/tab. Gunakan Stop atau muat ulang halaman.
+- Script hanya ditempelkan ke `Node2D`; belum ada pemilihan scene/asset, API whitelist, atau editor scene.
+- Penilaian otomatis/grader server belum ada.
+- Ukuran wasm besar (±38 MB) dan waktu boot pertama lebih lama, terutama di mobile.
+- Production wajib mengikuti header/CSP dan allowlist di [SECURITY.md](SECURITY.md).
+
 ## Simulator GDScript
 
 `assets/js/engine.js` adalah interpreter kecil untuk subset GDScript, bukan Godot Engine. Dukungannya mencakup:
@@ -146,7 +231,8 @@ Yang **tidak** disimulasikan: node, scene, signal, fisika, rendering, input engi
 ## Progres & Privasi
 
 - Data progres disimpan di `localStorage` dengan key `godotquest_state_v1`.
-- Kode playground disimpan dengan key `godotquest_playground_v1`.
+- Kode playground simulator disimpan dengan key `godotquest_playground_v1`.
+- Kode Godot Web Playground disimpan dengan key `godotquest_godot_playground_v1`.
 - Tidak ada data yang dikirim ke server.
 - Menghapus data situs di browser akan menghapus progres. Progres juga dapat direset dari tombol **Reset progres belajar** di dashboard.
 
@@ -154,14 +240,20 @@ Yang **tidak** disimulasikan: node, scene, signal, fisika, rendering, input engi
 
 ```bash
 npm run validate            # validasi konten & simulator
-npm run dev                 # terminal 1
+npm run dev                 # terminal 1 — app 4173 + runtime 4174
 npm run test:ui             # terminal 2 — membutuhkan Chrome
+npm run test:godot          # tes engine Godot WASM (±38 MB, server harus aktif)
+npm run test:security       # header, CSP, MIME, allowlist, isolasi origin
 ```
 
-`test:ui` menjalankan Chrome headless, membuka aplikasi, lalu menguji landing, dashboard, latihan koding, kuis, demo playable (platformer, Pendar Rimba, Ruang Gravitasi), dialog View Code, playground, progres, sertifikat, dan menu mobile. Jika Chrome tidak berada di lokasi standar, set variabel lingkungan `CHROME` ke path executable-nya.
+`test:ui` menjalankan Chrome headless, membuka aplikasi, lalu menguji landing, dashboard, latihan koding, kuis, demo playable (platformer, Pendar Rimba, Ruang Gravitasi), dialog View Code, halaman Godot Web (tanpa memuat wasm), playground simulator, progres, sertifikat, dan menu mobile.
 
-Tes UI memakai profil Chrome sementara, sehingga tidak mengganggu data browser utama.
+`test:godot` memuat runtime Godot asli dari origin terpisah, menjalankan script pertama, menjalankan script kedua tanpa boot ulang, menguji Fullscreen, lalu Stop. Tes ini membutuhkan server aktif dan waktu lebih lama karena mengunduh/menjalankan wasm ±38 MB.
+
+`test:security` memeriksa security headers/CSP, MIME wasm/pck, penolakan traversal/dotfile, pemisahan app/runtime, dan penolakan method selain GET/HEAD. Panduan lengkap: [SECURITY.md](SECURITY.md).
+
+Jika Chrome tidak berada di lokasi standar, set variabel lingkungan `CHROME` ke path executable-nya. Tes memakai profil Chrome sementara, sehingga tidak mengganggu data browser utama.
 
 ## Catatan
 
-GodotQuest adalah proyek pembelajaran independen dan tidak berafiliasi dengan Godot Foundation. Godot adalah merek dagang Godot Foundation. Simulator di situs ini dibuat untuk latihan, bukan pengganti Godot Engine.
+GodotQuest adalah proyek pembelajaran independen dan tidak berafiliasi dengan Godot Foundation. Godot adalah merek dagang Godot Foundation. Simulator dan demo canvas di situs ini dibuat untuk latihan, bukan pengganti Godot Engine. Godot Web Playground menjalankan engine Godot asli melalui WebAssembly di origin terpisah, tetapi masih berstatus PoC dan belum memiliki sandbox komputasi/grader produksi. Lihat [SECURITY.md](SECURITY.md) untuk model ancaman dan batasan.
