@@ -1,0 +1,13 @@
+# Konfigurasi Gitleaks untuk GodotQuest.
+# Aturan bawaan Gitleaks tetap dipakai; hanya artefak hasil export Godot
+# yang di-allowlist karena berisi biner/generated code, bukan source rahasia.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Artefak export Godot Web dan cache editor (.godot/)"
+paths = [
+  '''(^|/)godot-runner/build/''',
+  '''(^|/)godot-runner/\.godot/''',
+]

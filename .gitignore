@@ -2,3 +2,6 @@ node_modules/
 shots/
 .DS_Store
 *.log
+
+# Cache editor Godot, bukan source (build/ tetap di-commit untuk deployment).
+godot-runner/.godot/

@@ -1,0 +1,122 @@
+# Pipeline keamanan GodotQuest.
+#
+# Project ini sengaja tidak punya dependency npm (tanpa build tools, tanpa
+# node_modules), sehingga `npm ci` dan `npm audit` tidak berlaku. Sebagai
+# gantinya pipeline menjalankan validasi konten, cek sintaks, tes keamanan
+# dua-origin milik project, Semgrep, dan Gitleaks.
+
+name: Security Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: pipeline hanya perlu membaca isi repository.
+permissions:
+  contents: read
+
+# Batalkan run lama saat ada push/PR baru pada ref yang sama.
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # === JOB 1: Validasi konten + tes keamanan aplikasi ===
+  validasi-keamanan:
+    name: Validasi & tes keamanan aplikasi
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validasi konten kurikulum & simulator
+        run: npm run validate
+
+      - name: Cek sintaks JavaScript
+        run: |
+          for file in assets/js/*.js tools/*.cjs; do
+            echo "node --check $file"
+            node --check "$file"
+          done
+
+      - name: Tes header, CSP, MIME, allowlist & isolasi origin
+        run: |
+          node tools/serve.cjs &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4173/ >/dev/null 2>&1 \
+              && curl -fsS http://127.0.0.1:4174/godot-runner/host.html >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Server dev tidak siap setelah 30 detik." >&2
+              exit 1
+            fi
+            sleep 1
+          done
+
+          npm run test:security
+
+  # === JOB 2: Scan kode sumber untuk kerentanan ===
+  scan-kode:
+    name: Scan kode sumber (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Semgrep
+        run: pip install semgrep
+
+      - name: Jalankan Semgrep
+        # --severity=ERROR   : hanya finding level ERROR yang menggagalkan pipeline
+        # --error            : exit code 1 jika ada finding
+        # --metrics=off      : tidak mengirim telemetri ke Semgrep
+        # Build Godot hasil export dan cache .godot dikecualikan karena bukan
+        # kode sumber project (index.js/wasm berukuran besar dan generated).
+        run: |
+          semgrep scan \
+            --config=p/javascript \
+            --config=p/owasp-top-ten \
+            --severity=ERROR \
+            --error \
+            --metrics=off \
+            --exclude=godot-runner/build \
+            --exclude=godot-runner/.godot \
+            .
+
+  # === JOB 3: Deteksi secret yang ter-commit ===
+  cek-rahasia:
+    name: Deteksi secret di riwayat Git (Gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # scan seluruh riwayat commit
+
+      - name: Install Gitleaks
+        run: |
+          wget -q https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          tar -xzf gitleaks_8.30.1_linux_x64.tar.gz
+          chmod +x gitleaks
+
+      - name: Jalankan Gitleaks
+        # --redact : jangan mencetak nilai secret ke log CI
+        # Config project meng-allowlist artefak export Godot (build/).
+        run: ./gitleaks git --config=.gitleaks.toml --redact --verbose

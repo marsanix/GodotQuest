@@ -30,6 +30,7 @@ async function main() {
   let ready = false;
   for (let attempt = 0; attempt < 60; attempt += 1) {
     try {
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- CDP Chrome lokal, loopback
       const response = await fetch(`http://127.0.0.1:${PORT}/json/version`);
       if (response.ok) {
         ready = true;
@@ -42,6 +43,7 @@ async function main() {
   }
   if (!ready) throw new Error('Chrome DevTools tidak merespons.');
 
+  // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- CDP Chrome lokal, loopback
   const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
   const page = list.find((target) => target.type === 'page');
   if (!page) throw new Error('Tidak ada target halaman.');
